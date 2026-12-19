@@ -428,6 +428,8 @@ class Game(db.Model):
     average_ping = db.Column(db.Integer)
     lag_spikes = db.Column(db.Integer)
     version = db.Column(db.String(50))
+    away_logo = db.Column(db.Integer) # Logo/team name ID; None when neither the stat file nor the ongoing game had one
+    home_logo = db.Column(db.Integer)
 
     character_game_summary = db.relationship('CharacterGameSummary', backref='game')
     event = db.relationship('Event', backref='game')

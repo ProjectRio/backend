@@ -305,6 +305,14 @@ def process_all_games():
                     json.dump(game_data, defect_json_file, indent=4)
                 
 
+def game_logo(game_json, key, fallback):
+    """A logo ID from the stat file, or the fallback if it has none (only encoded IDs are stored)."""
+    value = game_json.get(key)
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value
+    return fallback
+
+
 def process_game(game_json):
     try:
         # Make sure GameID is not already in DB
@@ -347,6 +355,12 @@ def process_game(game_json):
             else:
                 game_id = random.getrandbits(32)
 
+        # Stat files from Rio 2.3.0 carry the team logos. For older ones, take them from the
+        # ongoing game row, which has had them since 2.2.0, before it's deleted.
+        ongoing_game = OngoingGame.query.filter_by(game_id=game_id).first()
+        away_logo = game_logo(game_json, 'Away Logo', ongoing_game.away_logo if ongoing_game else None)
+        home_logo = game_logo(game_json, 'Home Logo', ongoing_game.home_logo if ongoing_game else None)
+
         # Delete ongoing game row once game is submitted
         OngoingGame.query.filter_by(game_id=game_id).delete()
 
@@ -367,6 +381,8 @@ def process_game(game_json):
             average_ping = game_json['Average Ping'],
             lag_spikes = game_json['Lag Spikes'],
             version = game_json['Version'],
+            away_logo = away_logo,
+            home_logo = home_logo,
         )
 
         # Get winner and loser rio_user
