@@ -141,7 +141,7 @@ Please read the [FAQ](#faq) before using the Api.
 }
 ```
 
-`away_logo` and `home_logo` are the team names the sides played under, as the game's logo IDs (0 to 47). They're `null` for games stored before Rio Web recorded them.
+`away_logo` and `home_logo` are the team names the sides played under, as the game's logo IDs (0 to 47, or 255 for the game's "Miss" entry). Only stat files from Rio 2.3.0 on carry them, so they're `null` for games from older clients.
 
 ### <u>Parameters</u>
 - **limit_games** : specify the number of games to return.

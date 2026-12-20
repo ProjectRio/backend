@@ -1522,3 +1522,52 @@ def test_manual_populate_db_invalid_tagset():
                              params={'submitter_rio_key': sponsor.rk})
     # save_game writes to disk without checking TagSetID
     assert response.status_code == 200
+
+
+# ============================================================
+# Team logos: stored from Rio 2.3.0 stat files, returned by /games/
+# ============================================================
+def submit_game_with_logos(away_logo, home_logo):
+    """Submit the test stat file with the given logos (None leaves the key out, as pre-2.3.0
+    clients do) and return the game /games/ gives back for it."""
+    sponsor, community, tagset, player_away, player_home = setup_community_and_players()
+
+    data = load_game_json()
+    data['Away Player'] = player_away.rk
+    data['Home Player'] = player_home.rk
+    data['TagSetID'] = tagset.pk
+    for key, logo in (('Away Logo', away_logo), ('Home Logo', home_logo)):
+        data.pop(key, None)
+        if logo is not None:
+            data[key] = logo
+
+    response = requests.post(f"{BASE_URL}/populate_db/", json=data)
+    assert response.status_code == 200
+
+    response = requests.get(f"{BASE_URL}/games/", params={'username': player_away.username})
+    assert response.status_code == 200
+    games = response.json()['games']
+    assert len(games) == 1
+    return games[0]
+
+
+def test_game_logos_stored():
+    """A 2.3.0 stat file's logos come back from /games/, including logo 0."""
+    game = submit_game_with_logos(0, 33)
+    assert game['away_logo'] == 0
+    assert game['home_logo'] == 33
+
+
+def test_game_logos_missing():
+    """A stat file without logos (pre-2.3.0 clients) stores null."""
+    game = submit_game_with_logos(None, None)
+    assert game['away_logo'] is None
+    assert game['home_logo'] is None
+
+
+def test_game_logos_out_of_range():
+    """A logo that isn't a known ID (the client reads a raw u32) stores null, and the game is
+    still stored. 255 is the client's "Miss" entry and is kept."""
+    game = submit_game_with_logos(0xFFFFFFFF, 255)
+    assert game['away_logo'] is None
+    assert game['home_logo'] == 255

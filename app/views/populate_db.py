@@ -305,12 +305,17 @@ def process_all_games():
                     json.dump(game_data, defect_json_file, indent=4)
                 
 
-def game_logo(game_json, key, fallback):
-    """A logo ID from the stat file, or the fallback if it has none (only encoded IDs are stored)."""
+# Logo IDs the client can write: 0-47 are the team names (cLogoIdToTeamName in the
+# client's MSB_StatTracker.h) and 0xFF is its "Miss" entry. The client reads each one
+# as a raw u32, so anything else is treated as missing rather than stored.
+VALID_LOGO_IDS = frozenset(range(48)) | {0xFF}
+
+def game_logo(game_json, key):
+    """A team logo ID from the stat file, or None if it has no valid one."""
     value = game_json.get(key)
-    if isinstance(value, int) and not isinstance(value, bool):
+    if isinstance(value, int) and not isinstance(value, bool) and value in VALID_LOGO_IDS:
         return value
-    return fallback
+    return None
 
 
 def process_game(game_json):
@@ -355,12 +360,6 @@ def process_game(game_json):
             else:
                 game_id = random.getrandbits(32)
 
-        # Stat files from Rio 2.3.0 carry the team logos. For older ones, take them from the
-        # ongoing game row, which has had them since 2.2.0, before it's deleted.
-        ongoing_game = OngoingGame.query.filter_by(game_id=game_id).first()
-        away_logo = game_logo(game_json, 'Away Logo', ongoing_game.away_logo if ongoing_game else None)
-        home_logo = game_logo(game_json, 'Home Logo', ongoing_game.home_logo if ongoing_game else None)
-
         # Delete ongoing game row once game is submitted
         OngoingGame.query.filter_by(game_id=game_id).delete()
 
@@ -381,8 +380,8 @@ def process_game(game_json):
             average_ping = game_json['Average Ping'],
             lag_spikes = game_json['Lag Spikes'],
             version = game_json['Version'],
-            away_logo = away_logo,
-            home_logo = home_logo,
+            away_logo = game_logo(game_json, 'Away Logo'), # Stat files from Rio 2.3.0 on; None before
+            home_logo = game_logo(game_json, 'Home Logo'),
         )
 
         # Get winner and loser rio_user

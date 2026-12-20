@@ -1,8 +1,8 @@
 """Add team logos to the game table
 
-Rio 2.3.0 clients write "Away Logo" and "Home Logo" into the stat file. Games
-from older clients take them from their ongoing game row when it exists. Both
-columns are nullable: games stored before this have no logos.
+Rio 2.3.0 clients write "Away Logo" and "Home Logo" into the stat file. Both
+columns are nullable: games stored before this, and games from older clients,
+have no logos.
 
 Revision ID: c8d1e4f2a9b6
 Revises: a7c3e9f10b24
