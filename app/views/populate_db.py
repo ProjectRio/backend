@@ -6,7 +6,7 @@ from ..consts import *
 from ..util import *
 from ..user_util import *
 from ..glicko2 import Player
-from random import random
+import random
 from ..decorators import api_key_check
 import os
 import time
@@ -289,8 +289,9 @@ def process_all_games():
             # Call the process_game function with the game data
             rc = process_game(game_data)
 
-            if rc == 'OK':
-                # Delete the processed file
+            if rc in ('OK', DUPLICATE_UPLOAD):
+                # Delete the processed file. A duplicate is the other netplay
+                # client's copy of a game already stored, so it isn't a defect.
                 os.remove(file_path)
             else:
                 # Delete the original file
@@ -316,6 +317,28 @@ def game_logo(game_json, key):
     if isinstance(value, int) and not isinstance(value, bool) and value in VALID_LOGO_IDS:
         return value
     return None
+
+
+# Both netplay clients upload every game, with the same GameID: 2.3 clients share the
+# host's, and older clients read it from game memory, which netplay keeps in sync. A
+# game is its GameID, both players and its start time (Rio Web 2.0 section 8e), so a
+# second upload matching all three is the same game and is not stored again. Each
+# client stamps the start time from its own clock, so it matches within a window.
+DUPLICATE_UPLOAD = 'Duplicate upload'
+DUPLICATE_START_WINDOW = 24 * 60 * 60  # seconds
+
+def find_stored_copy(game_id, away_player_id, home_player_id, date_time_start):
+    """The stored game this upload is a copy of, or None if it is a new game.
+
+    Returns (game, mismatch). mismatch is None for a true copy, or a reason this
+    upload shares a stored game's GameID and start time but not its players.
+    """
+    stored = Game.query.filter_by(game_id=game_id).first()
+    if stored is None or abs(stored.date_time_start - date_time_start) > DUPLICATE_START_WINDOW:
+        return None, None
+    if (stored.away_player_id, stored.home_player_id) != (away_player_id, home_player_id):
+        return stored, 'GameID and start time match a stored game, but the players differ'
+    return stored, None
 
 
 def process_game(game_json):
@@ -349,8 +372,21 @@ def process_game(game_json):
         if home_comm_user == None or away_comm_user == None:
             return 'One or both users are not part of the community for this TagSet'
 
-        #TODO Look into removing this step. GameID SHOULD be guaranteed by checking in ongoing_games now
-        # Reroll game id until unique one is found
+        # The other netplay client's copy of a game already stored: don't store or rate
+        # it twice. Its scores should match; if they don't, the clients desynced.
+        stored, mismatch = find_stored_copy(
+            int(game_json['GameID'].replace(',', ''), 16),
+            away_player.id, home_player.id, int(game_json['Date - Start']),
+        )
+        if mismatch:
+            return mismatch
+        if stored is not None:
+            if (stored.away_score, stored.home_score) != (game_json['Away Score'], game_json['Home Score']):
+                return (f"Desync: a copy of a stored game reports {game_json['Away Score']}-{game_json['Home Score']}, "
+                        f"the stored game {stored.away_score}-{stored.home_score}")
+            return DUPLICATE_UPLOAD
+
+        # A different game whose GameID collides with a stored one: give it a new id
         unique_id = False
         game_id = int(game_json['GameID'].replace(',', ''), 16)
         while not unique_id:
@@ -812,8 +848,10 @@ def process_game(game_json):
             db.session.commit()
 
         return 'OK'
-    except:
-        return 'Unknown Error'
+    except Exception as e:
+        # The defect records the exception's type; the log has the details.
+        app.logger.exception('process_game failed')
+        return f'Error: {type(e).__name__}'
 
 
 @app.route('/manual_submit_game/', methods=['POST'])

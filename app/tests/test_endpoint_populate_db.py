@@ -1577,3 +1577,85 @@ def test_game_logos_out_of_range():
     game = submit_game_with_logos(0xFFFFFFFF, 255)
     assert game['away_logo'] is None
     assert game['home_logo'] == 255
+
+
+# ============================================================
+# Duplicate uploads: both netplay clients submit every game
+# ============================================================
+def submit_stat_file(data):
+    response = requests.post(f"{BASE_URL}/populate_db/", json=data)
+    assert response.status_code == 200
+
+
+def process_and_count(username):
+    """Process the upload queue, then return (games for username, defect count)."""
+    assert force_process_games()
+    games = requests.get(f"{BASE_URL}/games/", params={'username': username}).json()['games']
+    defects = requests.get(f"{BASE_URL}/upload_status/").json()['defect_count']
+    return games, defects
+
+
+def netplay_game_and_copy():
+    """A stat file with a new GameID, and the other client's copy of it: same GameID
+    and players, with start and end stamped a few seconds later by its own clock."""
+    sponsor, community, tagset, player_away, player_home = setup_community_and_players()
+    data = load_game_json()
+    data['Away Player'] = player_away.rk
+    data['Home Player'] = player_home.rk
+    data['TagSetID'] = tagset.pk
+    data['GameID'] = format(random.getrandbits(32), 'X')
+
+    copy = dict(data)
+    copy['Date - Start'] = str(int(data['Date - Start']) + 4)
+    copy['Date - End'] = str(int(data['Date - End']) + 5)  # the upload's file name uses it
+    return data, copy, player_away, tagset
+
+
+def test_netplay_copy_stored_once():
+    """The second client's copy of a game is dropped, not stored or rated again, and isn't a defect."""
+    data, copy, player_away, _ = netplay_game_and_copy()
+    _, defects_before = process_and_count(player_away.username)
+
+    submit_stat_file(data)
+    submit_stat_file(copy)
+    games, defects = process_and_count(player_away.username)
+    assert len(games) == 1
+    assert defects == defects_before
+
+
+def test_netplay_copy_with_other_scores_is_a_desync():
+    """A copy whose scores differ is a desync: still stored once, and recorded as a defect."""
+    data, copy, player_away, _ = netplay_game_and_copy()
+    copy['Home Score'] = data['Home Score'] + 1
+    _, defects_before = process_and_count(player_away.username)
+
+    submit_stat_file(data)
+    games, _ = process_and_count(player_away.username)
+    assert len(games) == 1
+
+    submit_stat_file(copy)
+    games, defects = process_and_count(player_away.username)
+    assert len(games) == 1
+    assert defects == defects_before + 1
+
+
+def test_colliding_gameid_from_another_game_gets_a_new_id():
+    """A different game that happens to share a stored GameID (other players, another
+    day) is stored under a new id. This rerolled id used to crash processing."""
+    data, _, player_away, tagset = netplay_game_and_copy()
+    submit_stat_file(data)
+    games, _ = process_and_count(player_away.username)
+    assert len(games) == 1
+
+    other_away = User(); other_away.register(); other_away.verify_user()
+    other_home = User(); other_home.register(); other_home.verify_user()
+    other = dict(data)
+    other['Away Player'] = other_away.rk
+    other['Home Player'] = other_home.rk
+    other['Date - Start'] = str(int(data['Date - Start']) + 3 * 24 * 60 * 60)
+    other['Date - End'] = str(int(data['Date - End']) + 3 * 24 * 60 * 60)
+    submit_stat_file(other)
+
+    games, _ = process_and_count(other_away.username)
+    assert len(games) == 1
+    assert games[0]['game_id'] != int(data['GameID'], 16)
