@@ -221,6 +221,7 @@ def recreate_stat_file():
     "StadiumID": game.stadium_id,
     "Away Player": away_player.username,
     "Home Player": home_player.username,
+    **({"Away Logo": game.away_logo, "Home Logo": game.home_logo} if game.away_logo is not None and game.home_logo is not None else {}),
     "Away Score": game.away_score,
     "Home Score": game.home_score,
     "Innings Selected": game.innings_selected,
