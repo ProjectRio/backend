@@ -3,51 +3,92 @@ from flask import current_app as app
 from ..models import *
 from ..consts import *
 from ..util import *
+import click
 import json
 import os
+from pathlib import Path
 
-# === Initalize Character Tables And Ranked/Superstar Tags ===
-@app.route('/init_db/', methods=['POST'])
-def init_db():
-    if os.getenv('ADMIN_KEY') == request.json['ADMIN_KEY']:
-        try:
-            engine = db.get_engine()
-            Event.__table__.drop(engine)
-            Runner.__table__.drop(engine)
-            PitchSummary.__table__.drop(engine)
-            ContactSummary.__table__.drop(engine)
-            FieldingSummary.__table__.drop(engine)
-            CharacterGameSummary.__table__.drop(engine)
-            CharacterPositionSummary.__table__.drop(engine)
-            Game.__table__.drop(engine)
-            db.create_all()
-            create_character_tables()
-            create_default_groups()
-            create_official_infrastructure()
-            return 'DB Init'
-        except:
-            abort(400, "Error dropping or creating tables.")  
-    else:
-        abort(400, 'Invalid password')
-    return 'Success...'
+# Wiping the database is a CLI command, not an endpoint: it runs where the POSTGRES_*
+# credentials already are, names the database it is about to drop, and asks first.
 
-# **DANGER**
-# Completely wipe the DB
-@app.route('/wipe_db/', methods=['POST'])
-def wipe_db():
-    if os.getenv('ADMIN_KEY') == request.json['ADMIN_KEY']:
-        db.drop_all()
-        db.create_all()
-        create_character_tables()
-        create_default_groups()
-        create_official_infrastructure()
-        return 'DB Wiped'
+# Seed data lives beside the package, not beside the caller, so `flask wipe-db`
+# works from any directory.
+_REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+
+
+def _seed_file(name):
+    return _REPO_ROOT / 'json' / name
+
+
+def _target_database():
+    """Where the command is about to act, for the prompt and refusals."""
+    return f"{os.getenv('POSTGRES_DB')} on {os.getenv('POSTGRES_URL')}"
+
+
+def _require_seed_data():
+    """Fail before dropping anything if the seed data is unusable.
+
+    The reseed runs after drop_all(), so anything it raises would leave an empty
+    database. Reading the file first turns that into a refusal that changes nothing.
+    """
+    path = _seed_file('characters.json')
+    try:
+        with open(path) as f:
+            characters = json.load(f)['Characters']
+    except FileNotFoundError:
+        raise click.ClickException(f'Seed data is missing: {path}')
+    except (json.JSONDecodeError, KeyError, TypeError) as e:
+        raise click.ClickException(f'Seed data at {path} is unusable: {e}')
+    if not characters:
+        raise click.ClickException(f'Seed data at {path} lists no characters.')
+
+
+def _require_declared_test_database():
+    """Refuse --yes unless RIO_TEST_DATABASE names the target database.
+
+    The prompt is the only guard for a person at a terminal, and --yes removes it.
+    The test suite passes --yes, so it is honoured only for a database someone has
+    declared disposable: a .env file or exported credentials can both point at the
+    deployed database, so only an explicit RIO_TEST_DATABASE is trusted.
+    """
+    target = os.getenv('POSTGRES_DB')
+    if not target:
+        raise click.ClickException(
+            'POSTGRES_DB is not set, so there is no database to wipe. '
+            'Set the POSTGRES_* variables for the database you mean.'
+        )
+    if os.getenv('RIO_TEST_DATABASE') != target:
+        raise click.ClickException(
+            f'Refusing to wipe {_target_database()} without a prompt.\n'
+            f'--yes is honoured only when RIO_TEST_DATABASE names the target '
+            f'database exactly. If "{target}" is disposable, run with '
+            f'RIO_TEST_DATABASE={target}; otherwise run `flask wipe-db` '
+            f'without --yes and confirm at the prompt.'
+        )
+
+
+@app.cli.command('wipe-db')
+@click.option('--yes', is_flag=True,
+              help='Skip the prompt. Requires RIO_TEST_DATABASE to name the target database.')
+def wipe_db_command(yes):
+    """Drop EVERY table, recreate the schema and reseed. Destroys all data."""
+    if yes:
+        _require_declared_test_database()
     else:
-        abort(401, 'Invalid password')
-    return 'Success...'
+        click.confirm(f'Drop EVERY table in {_target_database()}?', abort=True)
+
+    _require_seed_data()
+
+    db.drop_all()
+    db.create_all()
+    create_character_tables()
+    create_default_groups()
+    create_official_infrastructure()
+    click.echo(f'Wiped and reseeded {_target_database()}.')
+
 
 def create_character_tables():
-    f = open('./json/characters.json')
+    f = open(_seed_file('characters.json'))
     character_list = json.load(f)["Characters"]
 
     for character in character_list:

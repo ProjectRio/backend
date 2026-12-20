@@ -1241,45 +1241,6 @@ def update_detailed_stats_dict(in_stat_dict, type_of_result, result_row, active_
     # Update final dict with stat data
     current_dict.update(data_dict)
 
-@app.route('/stats/fix/', methods = ['GET'])
-def fix_event_cgs_ids():
-    all_games = Game.query.filter_by()
-    game_count = 0
-    for game in all_games:
-        all_cgs = CharacterGameSummary.query.filter_by(game_id=game.game_id)
-        cgs_dict = dict()
-        cgs_dict[0] = {}
-        cgs_dict[1] = {}
-        cgs_by_id = dict()
-        for cgs in all_cgs:
-            cgs_dict[cgs.team_id][cgs.roster_loc] = cgs
-
-            cgs_by_id[cgs.id] = cgs
-
-        all_game_events = Event.query.filter_by(game_id=game.game_id)
-        for event in all_game_events:
-            #Fix pitcher_id
-            pitcher_roster_loc = cgs_by_id[event.pitcher_id].roster_loc
-            pitcher_team_id = 1-cgs_by_id[event.pitcher_id].team_id
-            old_pitcher_id = event.pitcher_id
-            event.pitcher_id = cgs_dict[pitcher_team_id][pitcher_roster_loc].id
-
-            #Fix batter_id
-            batter_roster_loc = cgs_by_id[event.batter_id].roster_loc
-            batter_team_id = 1-cgs_by_id[event.batter_id].team_id
-            old_batter_id = event.batter_id
-            event.batter_id = cgs_dict[batter_team_id][batter_roster_loc].id
-
-            print('Count: ', game_count, ' Game: ', game.game_id, ' Pitcher: ', old_pitcher_id, '->', event.pitcher_id, ' Batter: ', old_batter_id, '->', event.batter_id, sep="")
-
-            #Fix catcher_id
-            catcher_roster_loc = cgs_by_id[event.catcher_id].roster_loc
-            catcher_team_id = 1-cgs_by_id[event.catcher_id].team_id
-            event.catcher_id = cgs_dict[catcher_team_id][catcher_roster_loc].id
-        game_count += 1
-
-    db.session.commit()
-
 
 @app.route('/ladder/games/', methods = ['GET'])
 def endpoint_ladder_games():
@@ -1331,6 +1292,8 @@ def endpoint_ladder_games():
         '   game.home_score AS home_score, \n'
         '   game.innings_played AS innings_played, \n'
         '   game.innings_selected AS innings_selected, \n'
+        '   game.away_logo AS away_logo, \n'
+        '   game.home_logo AS home_logo, \n'
         '   away_player.username AS away_player, \n'
         '   home_player.username AS home_player, \n'
         '   away_captain.name AS away_captain, \n'
