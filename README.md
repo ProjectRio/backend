@@ -118,6 +118,7 @@ Please read the [FAQ](#faq) before using the Api.
 	"games": [
 		{
 		"away_captain": "Birdo",
+		"away_logo": 22,
 		"away_score": 0,
 		"away_user": "Barth",
 		"date_time_end": 1704057552,
@@ -125,6 +126,7 @@ Please read the [FAQ](#faq) before using the Api.
 		"game_id": 77905544547,
 		"game_mode": 52,
 		"home_captain": "DK",
+		"home_logo": 33,
 		"home_score": 1,
 		"home_user": "Blazethh",
 		"innings_played": 5,
@@ -138,6 +140,8 @@ Please read the [FAQ](#faq) before using the Api.
 	]
 }
 ```
+
+`away_logo` and `home_logo` are the team names the sides played under, as the game's logo IDs (0 to 47, or 255 for the game's "Miss" entry). Only stat files from Rio 2.3.0 on carry them, so they're `null` for games from older clients.
 
 ### <u>Parameters</u>
 - **limit_games** : specify the number of games to return.

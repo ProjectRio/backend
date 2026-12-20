@@ -428,6 +428,8 @@ class Game(db.Model):
     average_ping = db.Column(db.Integer)
     lag_spikes = db.Column(db.Integer)
     version = db.Column(db.String(50))
+    away_logo = db.Column(db.Integer) # Team logo ID from the stat file (Rio 2.3.0 on); None for older games
+    home_logo = db.Column(db.Integer)
 
     character_game_summary = db.relationship('CharacterGameSummary', backref='game')
     event = db.relationship('Event', backref='game')

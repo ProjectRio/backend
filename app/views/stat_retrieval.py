@@ -1331,6 +1331,8 @@ def endpoint_ladder_games():
         '   game.home_score AS home_score, \n'
         '   game.innings_played AS innings_played, \n'
         '   game.innings_selected AS innings_selected, \n'
+        '   game.away_logo AS away_logo, \n'
+        '   game.home_logo AS home_logo, \n'
         '   away_player.username AS away_player, \n'
         '   home_player.username AS home_player, \n'
         '   away_captain.name AS away_captain, \n'
