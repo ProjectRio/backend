@@ -4,6 +4,9 @@ import string
 import requests
 import time
 import os
+import subprocess
+import sys
+import pytest
 
 from connection import Connection
 
@@ -527,17 +530,40 @@ class TagSet:
 
             self.tags[tag.pk] = tag
 
+_PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
 def wipe_db():
-    response = requests.post(f"{BASE_URL}/wipe_db/", json={"ADMIN_KEY": os.getenv('ADMIN_KEY')})
-    return response.status_code == 200
+    """Drop and reseed the test database by running `flask wipe-db --yes`.
+
+    Skips the calling test unless RIO_TEST_DATABASE names POSTGRES_DB, the
+    declaration that the database the server under test uses is disposable.
+    POSTGRES_* must name that database: the command connects to it directly, so
+    it doesn't matter where the server runs. The suite never reads .env, which
+    names the deployed database.
+    """
+    target = os.getenv('POSTGRES_DB')
+    if not target or os.getenv('RIO_TEST_DATABASE') != target:
+        pytest.skip(
+            'These tests wipe the database. Export POSTGRES_URL, POSTGRES_USER, '
+            'POSTGRES_PW and POSTGRES_DB for the test server\'s database, and '
+            'RIO_TEST_DATABASE=$POSTGRES_DB to declare it disposable.'
+        )
+    # FLASK_SKIP_DOTENV stops the command loading the project's .env.
+    env = dict(os.environ, FLASK_APP='wsgi.py', FLASK_SKIP_DOTENV='1')
+    result = subprocess.run(
+        [sys.executable, '-m', 'flask', 'wipe-db', '--yes'],
+        cwd=_PROJECT_ROOT, env=env, capture_output=True, text=True,
+    )
+    if result.returncode != 0:
+        raise RuntimeError(
+            f'`flask wipe-db --yes` failed (exit {result.returncode}).\n'
+            f'stdout: {result.stdout}\nstderr: {result.stderr}'
+        )
+    return True
 
 def force_process_games():
     """Immediately process all pending game files (bypasses the APScheduler cron)."""
     response = requests.post(f"{BASE_URL}/populate_db/process/", json={"ADMIN_KEY": os.getenv('ADMIN_KEY')})
-    return response.status_code == 200
-
-def reset_db():
-    response = requests.post(f"{BASE_URL}/init_db/", json={"ADMIN_KEY": os.getenv('ADMIN_KEY')})
     return response.status_code == 200
 
 def get_community_members(community_name, user):
