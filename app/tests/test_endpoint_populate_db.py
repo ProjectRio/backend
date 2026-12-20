@@ -1,5 +1,6 @@
 import json
 import os
+import random
 import time
 import requests
 from pprint import pprint
@@ -1536,12 +1537,17 @@ def submit_game_with_logos(away_logo, home_logo):
     data['Away Player'] = player_away.rk
     data['Home Player'] = player_home.rk
     data['TagSetID'] = tagset.pk
+    data['GameID'] = format(random.getrandbits(32), 'X')  # a new game each time, never a duplicate
     for key, logo in (('Away Logo', away_logo), ('Home Logo', home_logo)):
         data.pop(key, None)
         if logo is not None:
             data[key] = logo
 
     response = requests.post(f"{BASE_URL}/populate_db/", json=data)
+    assert response.status_code == 200
+
+    # Uploads are processed by a job every minute; process them now
+    response = requests.post(f"{BASE_URL}/populate_db/process/", json={'ADMIN_KEY': os.getenv('ADMIN_KEY')})
     assert response.status_code == 200
 
     response = requests.get(f"{BASE_URL}/games/", params={'username': player_away.username})
