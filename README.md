@@ -23,6 +23,7 @@ Please read the [FAQ](#faq) before using the Api.
 	- [Star Chances](#star-chances)
 	- [Pitch Analysis](#pitch-analysis)
 	- [Stats](#stats)
+	- [Client Announcements](#client-announcements)
 - [FAQ](#faq)
 
 
@@ -37,6 +38,7 @@ Please read the [FAQ](#faq) before using the Api.
 - [Star Chances](#star-chances)
 - [Pitch Analysis](#pitch-analysis)
 - [Stats](#stats)
+- [Client Announcements](#client-announcements)
 
 
 ## Characters
@@ -417,7 +419,28 @@ VARIABLE DATA RETURN
 - **exclude_misc**:      [bool],       Do not return stats from the misc section
 - **exclude_fielding**:  [bool],       Do not return stats from the fielding section
 
-# FAQ
+## Client Announcements
+Messages the Project Rio client shows in a popup at launch, right after its update check, styled like the update prompt. Each client shows an announcement once: "Got It" dismisses it for good, and "Remind Me Later" shows it again next launch. Clients from 2.3.0 on.
+
+### <u>Usage</u>
+`/client_announcements/?version=2.3.0` returns `{"announcements": [{"id", "title", "body", "date_created"}]}`, oldest first: the active announcements that have started, haven't expired, and apply to that client version. The body is Markdown (headings, `-` bullets, `**bold**`, `*italic*`, `` `code` ``), rendered the same way as release notes in the update prompt.
+
+### <u>Parameters</u>
+- **version**: [string], the client's version, e.g. `2.3.0`. Without it, only announcements with no version limits are returned.
+
+### <u>Admin routes</u>
+Members of the Admin group only, with the usual Rio key in the JSON body. All are `POST`.
+- `/client_announcements/create`: `title` (up to 200 characters) and `body` (Markdown) are required. Optional: `min_version` and `max_version` (inclusive, e.g. `"2.3.0"`), `starts_at` and `expires_at` (unix seconds), `active` (defaults to true).
+- `/client_announcements/update`: `id` plus any of the fields above. Send `"active": false` to take an announcement down. Clients that already dismissed it won't show it again after an edit, so post a new one for news everyone should see.
+- `/client_announcements/list`: every announcement, including inactive and expired ones.
+
+### <u>Examples</u>
+```
+curl -X POST https://api.projectrio.app/client_announcements/create \
+  -H 'Content-Type: application/json' \
+  -d '{"rio_key": "<your rio key>", "title": "Season 14 starts Friday", "body": "## Season 14\n- New ladder opens Friday\n- **Superstars Off** rules", "expires_at": 1767225600}'
+```
+
 
 **Q: How do I use parameters in a URL?**
 

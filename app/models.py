@@ -846,3 +846,48 @@ class UserIpAddress(db.Model):
         self.ip_address = ip_address
         self.use_count = 0
         self.last_use_date = int(time.time())
+
+class ClientAnnouncement(db.Model):
+    '''A message the ProjectRio client shows in a popup at launch.
+
+    The client fetches active announcements from /client_announcements/ and shows each one once,
+    remembering the ids it has shown. To change an announcement every client shows it again, make
+    a new one rather than editing it. min_version and max_version ("2.3.0") limit which client
+    versions see it, inclusive; starts_at and expires_at (unix seconds) limit when.
+    '''
+    id = db.Column(db.Integer, primary_key=True)
+    title = db.Column(db.String(200), nullable=False)
+    body = db.Column(db.Text, nullable=False)  # Markdown, rendered like the update changelog
+    active = db.Column(db.Boolean, nullable=False, default=True)
+    min_version = db.Column(db.String(20))
+    max_version = db.Column(db.String(20))
+    starts_at = db.Column(db.Integer)
+    expires_at = db.Column(db.Integer)
+    date_created = db.Column(db.Integer, nullable=False)
+    created_by = db.Column(db.ForeignKey('rio_user.id'))
+
+    def __init__(self, title, body, created_by=None):
+        self.title = title
+        self.body = body
+        self.active = True
+        self.created_by = created_by
+        self.date_created = int(time.time())
+
+    def to_client_dict(self):
+        return {
+            'id': self.id,
+            'title': self.title,
+            'body': self.body,
+            'date_created': self.date_created,
+        }
+
+    def to_admin_dict(self):
+        return {
+            **self.to_client_dict(),
+            'active': self.active,
+            'min_version': self.min_version,
+            'max_version': self.max_version,
+            'starts_at': self.starts_at,
+            'expires_at': self.expires_at,
+            'created_by': self.created_by,
+        }
