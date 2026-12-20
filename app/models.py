@@ -863,6 +863,7 @@ class ClientAnnouncement(db.Model):
     max_version = db.Column(db.String(20))
     starts_at = db.Column(db.Integer)
     expires_at = db.Column(db.Integer)
+    action = db.Column(db.String(30))  # A button for the popup: 'check_update', or None
     date_created = db.Column(db.Integer, nullable=False)
     created_by = db.Column(db.ForeignKey('rio_user.id'))
 
@@ -870,6 +871,7 @@ class ClientAnnouncement(db.Model):
         self.title = title
         self.body = body
         self.active = True
+        self.action = None
         self.created_by = created_by
         self.date_created = int(time.time())
 
@@ -878,6 +880,7 @@ class ClientAnnouncement(db.Model):
             'id': self.id,
             'title': self.title,
             'body': self.body,
+            'action': self.action,
             'date_created': self.date_created,
         }
 

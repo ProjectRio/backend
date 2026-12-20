@@ -18,6 +18,10 @@ from ..user_util import get_user
 cMAX_TITLE_LENGTH = 200
 cMAX_BODY_LENGTH = 20000
 cMAX_VERSION_LENGTH = 20
+# Buttons a client can show with an announcement. The client only knows these names and ignores any
+# other, and an action never carries a URL: check_update runs the client's own update check, which
+# installs only from the signed GitHub releases built into that client.
+cACTIONS = ('check_update',)
 
 
 def parse_version(version):
@@ -28,11 +32,14 @@ def parse_version(version):
     if version[:1] in ('v', 'V'):
         version = version[1:]
     parts = version.split('.')
-    if not parts or not all(p.isdigit() for p in parts):
+    # ASCII digits only: str.isdigit() also accepts characters like "²" that int() refuses.
+    if len(version) > cMAX_VERSION_LENGTH or not all(p.isascii() and p.isdigit() for p in parts):
         return None
-    # Pad so "2.3" and "2.3.0" compare equal, the same way the client compares versions.
+    # Drop trailing zeros so "2.3", "2.3.0" and "2.3.0.0" compare equal, as the client's do.
     nums = [int(p) for p in parts]
-    return tuple(nums + [0] * max(0, 3 - len(nums)))
+    while len(nums) > 1 and nums[-1] == 0:
+        nums.pop()
+    return tuple(nums)
 
 
 def applies_to_version(announcement, client_version):
@@ -104,6 +111,14 @@ def _read_fields(data, announcement):
             else:
                 abort(400, description=f'{field} must be unix seconds, or null')
 
+    if 'action' in data:
+        if data['action'] in (None, ''):
+            announcement.action = None
+        elif data['action'] in cACTIONS:
+            announcement.action = data['action']
+        else:
+            abort(400, description=f'action must be one of {", ".join(cACTIONS)}, or null')
+
     if 'active' in data:
         if not isinstance(data['active'], bool):
             abort(400, description='active must be true or false')
@@ -123,7 +138,7 @@ def _read_fields(data, announcement):
 @api_key_check(['Admin'])
 def client_announcements_create():
     '''Admin. JSON: title, body (Markdown); optional min_version, max_version, starts_at,
-    expires_at, active.'''
+    expires_at, action, active.'''
     data = request.get_json(silent=True) or {}
     if 'title' not in data or 'body' not in data:
         abort(400, description='title and body are required')

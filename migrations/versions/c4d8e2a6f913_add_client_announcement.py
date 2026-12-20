@@ -26,6 +26,7 @@ def upgrade():
         sa.Column('max_version', sa.String(length=20), nullable=True),
         sa.Column('starts_at', sa.Integer(), nullable=True),
         sa.Column('expires_at', sa.Integer(), nullable=True),
+        sa.Column('action', sa.String(length=30), nullable=True),
         sa.Column('date_created', sa.Integer(), nullable=False),
         sa.Column('created_by', sa.Integer(), nullable=True),
         sa.ForeignKeyConstraint(['created_by'], ['rio_user.id']),
