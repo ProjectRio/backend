@@ -23,6 +23,7 @@ Please read the [FAQ](#faq) before using the Api.
 	- [Star Chances](#star-chances)
 	- [Pitch Analysis](#pitch-analysis)
 	- [Stats](#stats)
+	- [Client Announcements](#client-announcements)
 - [FAQ](#faq)
 
 
@@ -37,6 +38,7 @@ Please read the [FAQ](#faq) before using the Api.
 - [Star Chances](#star-chances)
 - [Pitch Analysis](#pitch-analysis)
 - [Stats](#stats)
+- [Client Announcements](#client-announcements)
 
 
 ## Characters
@@ -421,7 +423,32 @@ VARIABLE DATA RETURN
 - **exclude_misc**:      [bool],       Do not return stats from the misc section
 - **exclude_fielding**:  [bool],       Do not return stats from the fielding section
 
-# FAQ
+## Client Announcements
+Messages the Project Rio client shows in a popup, styled like the update prompt: news, events, maintenance, links. Clients from 2.3.0 on fetch them in the background at launch and show them only while idle: after the update check, and never during a game or netplay session. A slow or unreachable Rio Web never delays the client. Each client shows an announcement once: "Got It" dismisses it for good, and "Remind Me Later" shows it again next launch.
+
+### <u>Usage</u>
+`/client_announcements/?version=2.3.0` returns `{"announcements": [{"id", "title", "body", "action", "date_created"}]}`, oldest first: the active announcements that have started, haven't expired, and apply to that client version.
+
+The body is Markdown (headings, `-` bullets, `**bold**`, `*italic*`, `` `code` ``), rendered the same way as release notes in the update prompt, plus links: `[label](https://...)` and bare `https://` URLs open in the browser. Only `http://` and `https://` links work, and any HTML in the body is shown as text.
+
+`action` adds a button to the popup. The only one is `check_update`, a "Check for Updates" button that runs the client's own update check (the same as Help → Check for Updates). It installs only from the signed GitHub releases built into the client, never from anything in the announcement.
+
+### <u>Parameters</u>
+- **version**: [string], the client's version, e.g. `2.3.0`. Without it, only announcements with no version limits are returned.
+
+### <u>Admin routes</u>
+Members of the Admin group only, with the usual Rio key in the JSON body. All are `POST`.
+- `/client_announcements/create`: `title` (up to 200 characters) and `body` (Markdown) are required. Optional: `min_version` and `max_version` (inclusive, e.g. `"2.3.0"`; `2.3` and `2.3.0` are the same), `starts_at` and `expires_at` (unix seconds), `action` (`"check_update"` or null), `active` (defaults to true).
+- `/client_announcements/update`: `id` plus any of the fields above. Send `"active": false` to take an announcement down. Clients that already dismissed it won't show it again after an edit, so post a new one for news everyone should see.
+- `/client_announcements/list`: every announcement, including inactive and expired ones.
+
+### <u>Examples</u>
+```
+curl -X POST https://api.projectrio.app/client_announcements/create \
+  -H 'Content-Type: application/json' \
+  -d '{"rio_key": "<your rio key>", "title": "Season 14 starts Friday", "body": "## Season 14\n- New ladder opens Friday\n- **Superstars Off** rules", "expires_at": 1767225600}'
+```
+
 
 **Q: How do I use parameters in a URL?**
 
