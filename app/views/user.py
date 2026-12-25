@@ -212,8 +212,16 @@ def request_password_change():
 
 @app.route('/change_password/', methods=['POST'])
 def change_password():
-    active_url = request.json['active_url']
-    password = request.json['password']
+    active_url = request.json.get('active_url')
+    password = request.json.get('password')
+
+    # active_url is NULL for every account that has verified or already reset,
+    # so a null/blank token here would match them all and reset the first one.
+    if not isinstance(active_url, str) or not active_url:
+        return abort(422, 'Invalid Key')
+
+    if not password:
+        return abort(400, 'Provide a password')
 
     user = RioUser.query.filter_by(active_url=active_url).first()
 
